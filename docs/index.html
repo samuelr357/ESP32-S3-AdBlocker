@@ -1,145 +1,48 @@
 <!doctype html>
-<html lang="en">
+<html lang="pt-BR">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>9M2PJU ESP32-C3 AdBlocker — Web Flasher</title>
+<title>ESP32-S3 AdBlocker — Instalador</title>
 <style>
-body{font:15px system-ui,-apple-system,sans-serif;margin:0;background:#0d1117;color:#c9d1d9;line-height:1.6}
-.wrap{max-width:680px;margin:0 auto;padding:24px 20px 60px}
-h1{font-size:26px;margin:0 0 4px}
-h1 span{color:#3fb950}
-.sub{color:#8b949e;font-size:15px;margin-bottom:24px}
-.card{background:#161b22;border:1px solid #30363d;border-radius:10px;padding:20px;margin-bottom:18px}
-.card h2{font-size:17px;margin:0 0 12px;color:#c9d1d9}
-.card ol{margin:0;padding-left:20px}
-.card li{margin-bottom:8px}
-.card li b{color:#3fb950}
-.flash-box{text-align:center;padding:30px 20px;background:#161b22;border:1px solid #30363d;border-radius:10px;margin-bottom:18px}
-.flash-box p{color:#8b949e;margin:12px 0 0}
-esp-web-install-button{--esp-button-color:#238636;--esp-button-text-color:#fff;--esp-button-hover-color:#2ea043}
-.warn{background:#1c2128;border:1px solid #f8514940;border-radius:8px;padding:12px 16px;margin-bottom:18px;color:#f85149;font-size:14px}
-.warn b{color:#f85149}
-.info{background:#1c2128;border:1px solid #30363d;border-radius:8px;padding:12px 16px;margin-bottom:18px;font-size:14px;color:#8b949e}
-.info b{color:#c9d1d9}
-a{color:#58a6ff;text-decoration:none}
-a:hover{text-decoration:underline}
-code{background:#21262d;border-radius:4px;padding:2px 6px;font-size:13px}
-.footer{text-align:center;color:#484f58;font-size:13px;margin-top:30px}
-.steps{counter-reset:step}
-.step{display:flex;gap:14px;margin-bottom:16px}
-.step-num{flex-shrink:0;width:28px;height:28px;border-radius:50%;background:#238636;color:#fff;font-weight:600;font-size:14px;display:flex;align-items:center;justify-content:center}
-.step-body{flex:1}
-.step-body b{color:#c9d1d9}
-.step-body p{margin:4px 0 0;color:#8b949e;font-size:14px}
+:root{color-scheme:dark;--bg:#071018;--card:#101c27;--line:#243746;--text:#e8f0f5;--muted:#9db0bd;--ok:#43d17b;--warn:#ffca5c}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at top,#163044 0,#071018 45%);font:15px/1.55 system-ui,sans-serif;color:var(--text)}
+main{max-width:980px;margin:auto;padding:42px 20px 64px}h1{font-size:clamp(30px,5vw,52px);line-height:1.05;margin:0 0 12px}.lead{color:var(--muted);max-width:760px;font-size:17px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:18px;margin:30px 0}.card{background:rgba(16,28,39,.93);border:1px solid var(--line);border-radius:18px;padding:24px;box-shadow:0 18px 50px #0005}.tag{display:inline-block;border:1px solid #3b5a70;border-radius:99px;padding:4px 10px;color:#b9d6e8;font-size:12px}.spec{margin:16px 0;padding:13px;background:#09141d;border-radius:12px;color:#c8d6df}.spec b{color:white}.warn{border-left:4px solid var(--warn);padding:13px 16px;background:#302615;border-radius:10px}.ok{color:var(--ok);font-size:13px;min-height:22px}.bad{color:#ff8e8e}.steps{padding-left:20px;color:#c7d4dc}code{background:#08131b;padding:2px 6px;border-radius:5px}esp-web-install-button{--esp-tools-button-color:#16a34a;--esp-tools-button-text-color:white;--esp-tools-button-border-radius:10px}button{font:inherit;font-weight:700;padding:12px 18px;border:0;border-radius:10px;cursor:pointer}.footer{color:#718592;margin-top:30px;text-align:center}
 </style>
 </head>
-<body>
-<div class="wrap">
-<img src="banner.jpg" alt="9M2PJU ESP32-C3 AdBlocker" style="width:100%;border-radius:10px;margin-bottom:18px;display:block">
-<h1>9M2PJU ESP32-C3 <span>AdBlocker</span></h1>
-<p class="sub">Flash directly from your browser — no software install needed.</p>
+<body><main>
+<span class="tag">ESP Web Tools · ESP32-S3</span>
+<h1>Escolha a build exata da sua placa</h1>
+<p class="lead">As duas versões usam a flash completa e ativam a PSRAM correta. Confira a inscrição metálica do módulo antes de instalar. N8R2 e N16R8 não usam a mesma imagem.</p>
+<div class="warn"><b>Atenção:</b> instalar a build errada pode causar reinicialização contínua. Procure no módulo a marca <code>N8R2</code> ou <code>N16R8</code>.</div>
 
-<div class="flash-box">
-<esp-web-install-button manifest="manifest.yml"></esp-web-install-button>
-<p>Click <b>CONNECT</b> and select your ESP32-C3's serial port.</p>
-</div>
+<section class="grid">
+  <article class="card">
+    <span class="tag">N8R2</span><h2>ESP32-S3 DevKitC-1 N8R2</h2>
+    <div class="spec"><b>8 MB flash</b> · 2 MB PSRAM QSPI<br><b>LittleFS:</b> 3,94 MiB<br><b>Blocklist segura:</b> até ~3,69 MiB</div>
+    <p>Indicada exclusivamente para módulos marcados como <b>N8R2</b>.</p>
+    <esp-web-install-button manifest="manifest-n8r2.json"><button slot="activate">Instalar firmware N8R2</button></esp-web-install-button>
+    <p id="status-n8r2" class="ok">Verificando imagem…</p>
+  </article>
+  <article class="card">
+    <span class="tag">N16R8</span><h2>ESP32-S3 DevKitC-1 N16R8</h2>
+    <div class="spec"><b>16 MB flash</b> · 8 MB PSRAM OPI<br><b>LittleFS:</b> 11,94 MiB<br><b>Blocklist segura:</b> até ~11,69 MiB</div>
+    <p>Indicada exclusivamente para módulos marcados como <b>N16R8</b>. É a melhor opção para listas grandes.</p>
+    <esp-web-install-button manifest="manifest-n16r8.json"><button slot="activate">Instalar firmware N16R8</button></esp-web-install-button>
+    <p id="status-n16r8" class="ok">Verificando imagem…</p>
+  </article>
+</section>
 
-<div class="warn">
-<b>Requires Chrome or Edge.</b> The Web Serial API used by this flasher is only
-available in Chromium-based browsers (Chrome, Edge, Opera, Brave). Firefox and
-Safari are not supported.
-</div>
-
-<div class="card">
-<h2>How to flash</h2>
-<div class="steps">
-<div class="step">
-<div class="step-num">1</div>
-<div class="step-body">
-<b>Plug in your ESP32-C3 via USB</b>
-<p>Use a data cable (not charge-only). The board should appear as a serial port.</p>
-</div>
-</div>
-<div class="step">
-<div class="step-num">2</div>
-<div class="step-body">
-<b>Click CONNECT above</b>
-<p>The browser will ask permission to access the serial port. Select your ESP32-C3
-(typically <code>USB JTAG/serial debug unit</code> or <code>USB Serial Port</code>) and click Connect.</p>
-</div>
-</div>
-<div class="step">
-<div class="step-num">3</div>
-<div class="step-body">
-<b>Choose "Install" and erase</b>
-<p>ESP Web Tools will erase the flash and write the bootloader, partition table,
-firmware, and blocklist (~140k domains). This takes about 30–60 seconds.</p>
-</div>
-</div>
-<div class="step">
-<div class="step-num">4</div>
-<div class="step-body">
-<b>Wait for the "Done!" message</b>
-<p>Then click <b>Visit Logs</b> or close the dialog. The board will reboot.</p>
-</div>
-</div>
-<div class="step">
-<div class="step-num">5</div>
-<div class="step-body">
-<b>Set up WiFi</b>
-<p>The board starts a captive portal AP called <code>C3AdBlock-Setup</code>.
-Connect to it from your phone/laptop, open <code>http://192.168.4.1</code>,
-and enter your WiFi credentials.</p>
-</div>
-</div>
-<div class="step">
-<div class="step-num">6</div>
-<div class="step-body">
-<b>Open the dashboard</b>
-<p>Once on your WiFi, go to <code>http://c3adblock.local</code> (or the IP shown
-on serial). The username is anything; the password is printed on the serial console
-at boot (look for <code>[cfg] dashboard password:</code>).</p>
-</div>
-</div>
-</div>
-</div>
-
-<div class="card">
-<h2>What gets flashed</h2>
-<ol>
-<li><b>Bootloader</b> (offset <code>0x1000</code>) — ESP32-C3 bootloader</li>
-<li><b>Partition table</b> (offset <code>0x8000</code>) — dual-OTA + LittleFS layout</li>
-<li><b>Firmware</b> (offset <code>0x10000</code>) — the ad-blocker application</li>
-<li><b>Blocklist filesystem</b> (offset <code>0x2b0000</code>) — ~140k blocked domains
-(StevenBlack + Hagezi Light, WhatsApp/social safe)</li>
-</ol>
-<p style="color:#8b949e;font-size:14px;margin-bottom:0">
-After the initial flash, all updates (firmware + blocklist) happen over WiFi
-from the dashboard — no USB needed.
-</p>
-</div>
-
-<div class="info">
-<b>Troubleshooting:</b><br>
-&bull; <b>Port not showing up?</b> Try a different USB cable (must be data, not
-charge-only). On Linux, you may need to add a udev rule:
-<code>echo 'SUBSYSTEM=="tty", ATTRS{idVendor}=="303a", MODE="0666"'</code> to
-<code>/etc/udev/rules.d/99-esp.rules</code>, then <code>sudo udevadm control --reload-rules</code>.<br>
-&bull; <b>Flash failed?</b> Hold the BOOT button on the C3 while clicking Connect,
-then release after flashing starts.<br>
-&bull; <b>ModemManager interfering? (Linux)</b>
-<code>sudo systemctl stop ModemManager</code>
-</div>
-
-<div class="footer">
-9M2PJU ESP32-C3 AdBlocker &middot;
-<a href="https://github.com/9M2PJU/9M2PJU-ESP32-C3-AdBlocker">GitHub</a> &middot;
-<a href="https://github.com/9M2PJU/9M2PJU-ESP32-C3-AdBlocker/releases">Releases</a> &middot;
-Powered by <a href="https://esphome.github.io/esp-web-tools/">ESP Web Tools</a>
-</div>
-</div>
-
+<section class="card"><h2>Passo a passo</h2><ol class="steps">
+<li>Conecte a placa por USB de dados.</li><li>Escolha a build com a mesma marca impressa no módulo.</li><li>Clique em instalar, selecione <code>USB JTAG/serial debug unit</code> e confirme a limpeza da flash.</li><li>Depois da reinicialização, conecte-se à rede <code>S3AdBlock-Setup</code> e abra <code>http://192.168.4.1</code>.</li><li>Após configurar o Wi-Fi, abra <code>http://s3adblock.local</code> ou o IP informado no monitor serial.</li></ol></section>
+<p class="footer">A página precisa ser servida por HTTPS ou por http://localhost.</p>
+</main>
+<script>
+for (const variant of ['n8r2','n16r8']) {
+  const el=document.getElementById('status-'+variant);
+  fetch(`firmware/${variant}/full-flash.bin`,{method:'HEAD'}).then(r=>{if(!r.ok)throw new Error(); el.textContent='Imagem pronta para instalação.'}).catch(()=>{el.textContent='Imagem ainda não foi gerada. Execute: ./install_arch.sh build '+variant;el.classList.add('bad')});
+}
+</script>
 <script type="module" src="https://unpkg.com/esp-web-tools@10/dist/web/install-button.js?module"></script>
-</body>
-</html>
+</body></html>

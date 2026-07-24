@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Preprocess hosts/domain blocklists into a sorted truncated-FNV-1a hash blob
-with an embedded Bloom filter, for the ESP32-C3 ad-blocker.
+with an embedded Bloom filter, for the ESP32-S3 ad-blocker.
 
 The output file format (v1):
 
@@ -34,6 +34,8 @@ Usage: build_blocklist.py [out.bin] [src ...]
 """
 import sys, os, math, urllib.request, argparse
 
+from variants import get_variant
+
 HASH_BYTES = 5                          # 40-bit hashes — must match firmware
 MASK = (1 << (HASH_BYTES * 8)) - 1
 FNV_OFFSET = 0xcbf29ce484222325
@@ -45,10 +47,22 @@ HEADER_SIZE = 20
 
 DEFAULT_BLOOM_BITS = 1 << 20            # 128 KB — good for up to ~250k domains
 
-DEFAULT_SOURCES = [
-    'https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts',
-    'https://raw.githubusercontent.com/hagezi/dns-blocklists/main/domains/light.txt',
-]
+PROFILES = {
+    'standard': [
+        'https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts',
+        'https://raw.githubusercontent.com/hagezi/dns-blocklists/main/domains/light.txt',
+    ],
+    'family': [
+        'https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts',
+        'https://raw.githubusercontent.com/hagezi/dns-blocklists/main/domains/light.txt',
+        'https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/nsfw-onlydomains.txt',
+    ],
+    'aggressive': [
+        'https://raw.githubusercontent.com/hagezi/dns-blocklists/main/domains/ultimate.txt',
+        'https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/nsfw-onlydomains.txt',
+    ],
+}
+DEFAULT_SOURCES = PROFILES['standard']
 
 def fnv64(b: bytes) -> int:
     """Full 64-bit FNV-1a hash (used for Bloom filter double-hashing)."""
@@ -87,16 +101,35 @@ def bloom_positions(h64: int, bloom_bits: int, k: int):
         yield (h1 + i * h2) % bloom_bits
 
 def main():
-    ap = argparse.ArgumentParser(description='Build ESP32-C3 ad-blocker blocklist.bin')
+    ap = argparse.ArgumentParser(description='Build ESP32-S3 ad-blocker blocklist.bin')
     ap.add_argument('out', nargs='?', default='blocklist.bin', help='output file')
-    ap.add_argument('sources', nargs='*', help='local files or URLs (default: StevenBlack + Hagezi Light)')
-    ap.add_argument('--bloom-bits', type=int, default=DEFAULT_BLOOM_BITS,
-                    help=f'Bloom filter size in bits (default: {DEFAULT_BLOOM_BITS} = 128 KB)')
+    ap.add_argument('sources', nargs='*', help='local files or URLs; overrides --profile when supplied')
+    ap.add_argument('--target', choices=('n8r2', 'n16r8'),
+                    help='validate against the selected board filesystem and choose its Bloom size')
+    ap.add_argument('--profile', choices=tuple(PROFILES), default='standard',
+                    help='built-in source set used when no explicit sources are supplied')
+    ap.add_argument('--list-profiles', action='store_true', help='show built-in profiles and exit')
+    ap.add_argument('--bloom-bits', type=int, default=None,
+                    help='Bloom filter size in bits; target-specific default when omitted')
     ap.add_argument('--no-bloom', action='store_true', help='skip Bloom filter')
+    ap.add_argument('--max-bytes', type=int, default=None,
+                    help='reject output larger than this many bytes')
+    ap.add_argument('--allow-oversize', action='store_true',
+                    help='write the file even when it exceeds the selected target safe limit')
     args = ap.parse_args()
 
-    sources = args.sources if args.sources else DEFAULT_SOURCES
-    bloom_bits = 0 if args.no_bloom else args.bloom_bits
+    if args.list_profiles:
+        for name, urls in PROFILES.items():
+            print(f'{name}:')
+            for url in urls:
+                print(f'  {url}')
+        return
+
+    variant = get_variant(args.target) if args.target else None
+    sources = args.sources if args.sources else PROFILES[args.profile]
+    default_bloom = variant['default_bloom_bits'] if variant else DEFAULT_BLOOM_BITS
+    bloom_bits = 0 if args.no_bloom else (args.bloom_bits if args.bloom_bits is not None else default_bloom)
+    max_bytes = args.max_bytes if args.max_bytes is not None else (variant['safe_blocklist_bytes'] if variant else None)
 
     domains = set()
     for src in sources:
@@ -116,6 +149,9 @@ def main():
                 d = norm(d)
                 if '.' in d and ' ' not in d:
                     domains.add(d)
+
+    if not domains:
+        raise SystemExit('ERROR: no domains were loaded; check the source paths/URLs and network connection')
 
     # Compute 40-bit hashes for the sorted flash table
     domain_list = sorted(domains)
@@ -175,7 +211,23 @@ def main():
         print(f'  (details -> {coll_path})')
     print(f'bloom filter     : {bloom_kb:.0f} KB, k={k}, FPR~{fpr:.1%}')
     print(f'flash blob       : {blob_size:,} bytes  ({blob_size/1024/1024:.2f} MB)  -> {args.out}')
+    if variant:
+        print(f'target           : {variant["display_name"]}')
+        print(f'LittleFS         : {variant["littlefs_size"]:,} bytes ({variant["littlefs_size"]/1024/1024:.2f} MiB)')
+        print(f'safe list limit  : {variant["safe_blocklist_bytes"]:,} bytes ({variant["safe_blocklist_bytes"]/1024/1024:.2f} MiB)')
     print(f'lookup           : ~{math.ceil(math.log2(max(num_hashes,2)))} flash reads/query (bloom miss = 0)')
+
+    if max_bytes is not None and blob_size > max_bytes:
+        message = (f'ERROR: generated blocklist is {blob_size:,} bytes, above the safe limit '
+                   f'of {max_bytes:,} bytes')
+        if args.allow_oversize:
+            print(f'WARNING: {message[7:]} (--allow-oversize enabled)', file=sys.stderr)
+        else:
+            try:
+                os.remove(args.out)
+            except OSError:
+                pass
+            raise SystemExit(message)
 
 if __name__ == '__main__':
     main()

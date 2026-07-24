@@ -1,10 +1,10 @@
-// C3 AdBlock — DNS sinkhole + web dashboard for the ESP32-C3 (no PSRAM).
+// S3 AdBlock — DNS sinkhole + web dashboard for ESP32-S3 N8R2/N16R8.
 //
 // Blocklist = sorted 40-bit FNV-1a hashes in flash, binary-searched.
 // A Bloom filter in RAM skips flash for ~93% of non-blocked queries.
 // Async upstream forwarding handles multiple concurrent queries.
 // TCP DNS support for truncated/DNSSEC fallback.
-// Dashboard at http://c3adblock.local with Basic Auth + CSRF token.
+// Dashboard at http://s3adblock.local with Basic Auth + CSRF token.
 //
 // Improvements over the original:
 //  - Async DNS forwarding (no more blocking on upstream replies)
@@ -19,7 +19,7 @@
 //  - millis() wraparound-safe timing
 //  - Blocklist v1 format with header validation (magic + version + hash_bytes)
 //  - WiFiManager captive portal for first-boot WiFi config
-//  - Optional DHCP server (hands out C3 as DNS for plug-and-play)
+//  - Optional DHCP server (hands out S3 as DNS for plug-and-play)
 //  - ETag/Cache-Control for dashboard HTML
 //  - Logging macros (silence with -DNDEBUG)
 //  - Custom domains sorted + binary-searched
@@ -39,6 +39,7 @@
 #include <HTTPClient.h>
 #include <WiFiClientSecure.h>
 #include <ArduinoOTA.h>
+#include "esp_heap_caps.h"
 #include "lwip/etharp.h"
 #include "lwip/netif.h"
 #include "secrets.h"
@@ -59,7 +60,7 @@ static const int MAX_BAN = 32;
 static const int MAX_DHCP_LEASES = 32;
 static const uint32_t UPSTREAM_TIMEOUT_MS = 2000;
 static const uint32_t REMOTE_FETCH_IDLE_MS = 3000;  // only fetch when DNS idle this long
-static const char* DASHBOARD_ETAG = "c3adb-v2";
+static const char* DASHBOARD_ETAG = "s3adb-v2";
 
 // ---- logging ----
 #ifdef NDEBUG
@@ -98,9 +99,29 @@ File blocklist;
 uint32_t numHashes = 0;
 uint32_t hashTableOffset = 0;       // offset in file where sorted hashes begin
 
-uint8_t* bloomFilter = nullptr;     // malloc'd RAM bloom filter
+uint8_t* bloomFilter = nullptr;     // allocated in PSRAM when available
 uint32_t bloomBits = 0;
 uint8_t bloomK = 0;
+bool bloomInPsram = false;
+
+static void releaseBloom() {
+  if (bloomFilter) free(bloomFilter);
+  bloomFilter = nullptr;
+  bloomInPsram = false;
+}
+
+static uint8_t* allocateBloom(size_t bytes) {
+  bloomInPsram = false;
+  if (bytes == 0) return nullptr;
+  if (psramFound()) {
+    uint8_t* ptr = (uint8_t*)heap_caps_malloc(bytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (ptr) {
+      bloomInPsram = true;
+      return ptr;
+    }
+  }
+  return (uint8_t*)malloc(bytes);
+}
 
 static bool bloomMayContain(uint64_t h64) {
   if (!bloomFilter || bloomBits == 0 || bloomK == 0) return true; // fail open -> check flash
@@ -600,7 +621,7 @@ static void handleDhcp() {
   dhcp[o++] = 1; dhcp[o++] = 4; dhcp[o++] = mask[0]; dhcp[o++] = mask[1]; dhcp[o++] = mask[2]; dhcp[o++] = mask[3];
   IPAddress gw = WiFi.gatewayIP();
   dhcp[o++] = 3; dhcp[o++] = 4; dhcp[o++] = gw[0]; dhcp[o++] = gw[1]; dhcp[o++] = gw[2]; dhcp[o++] = gw[3];
-  // DNS = our IP (so clients use the C3 for DNS)
+  // DNS = our IP (so clients use the S3 for DNS)
   dhcp[o++] = 6; dhcp[o++] = 4; dhcp[o++] = ourIP[0]; dhcp[o++] = ourIP[1]; dhcp[o++] = ourIP[2]; dhcp[o++] = ourIP[3];
   // Lease time = 24h (big-endian)
   dhcp[o++] = 51; dhcp[o++] = 4; dhcp[o++] = 0; dhcp[o++] = 0; dhcp[o++] = 0x51; dhcp[o++] = 0x80;
@@ -659,7 +680,7 @@ static bool checkToken() {
   return web.hasArg("token") && web.arg("token") == authToken;
 }
 static void requireAuth() {
-  web.sendHeader("WWW-Authenticate", "Basic realm=\"C3 AdBlock\"");
+  web.sendHeader("WWW-Authenticate", "Basic realm=\"S3 AdBlock\"");
   web.send(401, "text/plain", "auth required");
 }
 
@@ -693,7 +714,11 @@ static void handleStats() {
   String j = "{\"ip\":\"" + WiFi.localIP().toString() + "\",\"blocked\":" + totalBlocked +
              ",\"allowed\":" + totalAllowed + ",\"domains\":" + numHashes +
              ",\"rssi\":" + WiFi.RSSI() + ",\"temp\":" + String(temperatureRead(), 1) +
-             ",\"heap\":" + ESP.getFreeHeap() + ",\"uptime\":\"" + ut + "\"" +
+             ",\"heap\":" + ESP.getFreeHeap() + ",\"psram\":" + ESP.getFreePsram() +
+             ",\"fstotal\":" + LittleFS.totalBytes() + ",\"fsused\":" + LittleFS.usedBytes() +
+             ",\"fsfree\":" + (LittleFS.totalBytes() - LittleFS.usedBytes()) +
+             ",\"blbytes\":" + (blocklist ? blocklist.size() : 0) +
+             ",\"variant\":\"" + String(DEVICE_VARIANT) + "\",\"uptime\":\"" + ut + "\"" +
              ",\"bloom\":\"" + jesc(bloomStr) + "\",\"pending\":" + pendingCount +
              ",\"dhcp\":" + (dhcpEnabled ? "true" : "false") +
              ",\"wifi\":\"" + jesc(WiFi.SSID()) + "\"" +
@@ -772,7 +797,7 @@ static void handleSetWifi() {
 
 // ---- blocklist swap (shared by upload + remote fetch) ----
 static void loadBloomFromBlocklist(File& f) {
-  if (bloomFilter) { free(bloomFilter); bloomFilter = nullptr; }
+  releaseBloom();
   bloomBits = 0; bloomK = 0;
   if (!f) return;
   uint8_t hdr[BL_HEADER_SIZE];
@@ -786,14 +811,22 @@ static void loadBloomFromBlocklist(File& f) {
   bloomK = hdr[14];
   if (bloomBits > 0 && bloomK > 0) {
     size_t bloomBytes = (bloomBits + 7) / 8;
-    bloomFilter = (uint8_t*)malloc(bloomBytes);
+    bloomFilter = allocateBloom(bloomBytes);
     if (bloomFilter) {
-      f.read(bloomFilter, bloomBytes);
+      size_t loaded = f.read(bloomFilter, bloomBytes);
+      if (loaded != bloomBytes) {
+        LOGN("[bl] bloom read failed — running without bloom");
+        releaseBloom();
+        bloomBits = 0; bloomK = 0;
+        hashTableOffset = BL_HEADER_SIZE + bloomBytes;
+        return;
+      }
       hashTableOffset = BL_HEADER_SIZE + bloomBytes;
+      LOG("[bl] bloom allocated in %s: %u bytes\n", bloomInPsram ? "PSRAM" : "internal RAM", (unsigned)bloomBytes);
     } else {
       LOGN("[bl] bloom malloc failed — running without bloom");
       bloomBits = 0; bloomK = 0;
-      hashTableOffset = BL_HEADER_SIZE;
+      hashTableOffset = BL_HEADER_SIZE + bloomBytes;
     }
   } else {
     hashTableOffset = BL_HEADER_SIZE;
@@ -809,7 +842,7 @@ static void reopenBlocklist() {
 static void beginBlocklistSwap() {
   if (blocklist) blocklist.close();
   numHashes = 0;
-  if (bloomFilter) { free(bloomFilter); bloomFilter = nullptr; }
+  releaseBloom();
   bloomBits = 0; bloomK = 0;
   LittleFS.remove(BLOCKLIST_PATH);
   LittleFS.remove("/blocklist.new");
@@ -841,27 +874,34 @@ static bool commitNewBlocklist() {
 
 // ---- OTA blocklist update (browser upload) ----
 static bool upOk = false;
+static bool upWriteOk = false;
 static File upFile;
 static void handleUploadDone() {
-  web.send(upOk ? 200 : 500, "text/plain",
-           upOk ? "ok" : "rejected: invalid blocklist (bad magic/version/size)");
+  web.send(upOk ? 200 : 507, "text/plain",
+           upOk ? "ok" : "rejected: invalid blocklist or insufficient LittleFS space");
 }
 static void handleUpload() {
   if (!checkAuth()) { requireAuth(); return; }
   HTTPUpload& u = web.upload();
   switch (u.status) {
     case UPLOAD_FILE_START:
-      upOk = false; beginBlocklistSwap();
+      upOk = false;
+      upWriteOk = false;
+      beginBlocklistSwap();
       upFile = LittleFS.open("/blocklist.new", "w");
-      LOG("[ota] receiving %s\n", u.filename.c_str());
+      upWriteOk = (bool)upFile;
+      LOG("[ota] receiving %s; LittleFS free after swap: %u bytes\n", u.filename.c_str(),
+          (unsigned)(LittleFS.totalBytes() - LittleFS.usedBytes()));
       break;
     case UPLOAD_FILE_WRITE:
-      if (upFile) upFile.write(u.buf, u.currentSize);
+      if (!upFile || upFile.write(u.buf, u.currentSize) != u.currentSize) upWriteOk = false;
       break;
     case UPLOAD_FILE_END:
       if (upFile) upFile.close();
-      upOk = commitNewBlocklist();
-      LOG("[ota] %s -> %u domains\n", upOk ? "OK" : "REJECTED", numHashes);
+      upOk = upWriteOk && commitNewBlocklist();
+      if (!upWriteOk) { LittleFS.remove("/blocklist.new"); reopenBlocklist(); }
+      LOG("[ota] %s -> %u domains; FS used %u/%u\n", upOk ? "OK" : "REJECTED", numHashes,
+          (unsigned)LittleFS.usedBytes(), (unsigned)LittleFS.totalBytes());
       break;
     case UPLOAD_FILE_ABORTED:
       if (upFile) upFile.close();
@@ -1025,18 +1065,22 @@ static void handleCaptiveDns() {
 
 static void runCaptivePortal() {
   WiFi.mode(WIFI_AP);
-  WiFi.softAP("C3AdBlock-Setup");
-  LOGN("\n[captive] AP: C3AdBlock-Setup — connect and open http://192.168.4.1");
+  WiFi.softAP("S3AdBlock-Setup");
+  LOGN("\n[captive] AP: S3AdBlock-Setup — connect and open http://192.168.4.1");
   captiveDns.begin(53);
-  web.on("/", []() { web.send(200, "text/html", PORTAL_HTML); });
+  web.on("/", []() {
+    String page = FPSTR(PORTAL_HTML);
+    page.replace("{{DASHBOARD_PASSWORD}}", authPassword);
+    web.send(200, "text/html", page);
+  });
   web.on("/generate_204", []() { web.send(204); });  // Android captive detection
   web.on("/save-wifi", HTTP_POST, []() {
     String ssid = web.arg("ssid");
     String pass = web.arg("pass");
     if (ssid.length() == 0) { web.send(400, "text/html", "<h1>Missing SSID</h1>"); return; }
     saveWifiCfg(ssid, pass);
-    web.send(200, "text/html", "<h1>Saved! Rebooting...</h1><p>Connect to your WiFi and find the device at c3adblock.local</p>");
-    delay(1500);
+    web.send(200, "text/html", String("<h1>Wi-Fi salvo!</h1><p>Senha do painel: <b>") + authPassword + "</b></p><p>O dispositivo reiniciará. Depois acesse http://s3adblock.local</p>");
+    delay(6000);
     ESP.restart();
   });
   web.begin();
@@ -1067,9 +1111,14 @@ static void saveDhcpCfg() {
 void setup() {
   Serial.begin(115200);
   delay(300);
-  LOGN("\n[c3-adblock] booting");
+  LOGN("\n[s3-adblock] booting");
+  LOG("[hw] build:%s flash-config:%dMB psram-config:%dMB detected-flash:%uMB detected-psram:%uMB\n",
+      DEVICE_VARIANT, DEVICE_FLASH_MB, DEVICE_PSRAM_MB,
+      (unsigned)(ESP.getFlashChipSize() / 1024 / 1024), (unsigned)(ESP.getPsramSize() / 1024 / 1024));
 
   if (!LittleFS.begin(true)) LOGN("LittleFS FAILED");
+  LOG("[fs] LittleFS total:%u used:%u free:%u\n", (unsigned)LittleFS.totalBytes(),
+      (unsigned)LittleFS.usedBytes(), (unsigned)(LittleFS.totalBytes() - LittleFS.usedBytes()));
 
   loadAuth();
   loadCustom();
@@ -1085,9 +1134,9 @@ void setup() {
     return;
   }
 
-  if (MDNS.begin("c3adblock")) {
+  if (MDNS.begin("s3adblock")) {
     MDNS.addService("http", "tcp", 80);
-    LOGN("dashboard: http://c3adblock.local");
+    LOGN("dashboard: http://s3adblock.local");
   }
 
   dnsServer.begin(DNS_PORT);
@@ -1120,7 +1169,7 @@ void setup() {
   web.on("/setwifi", handleSetWifi);
   web.begin();
 
-  ArduinoOTA.setHostname("c3adblock");
+  ArduinoOTA.setHostname("s3adblock");
   ArduinoOTA.begin();
 
   if (dhcpEnabled) {

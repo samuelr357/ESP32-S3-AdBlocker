@@ -1,0 +1,14 @@
+{
+  "name": "9M2PJU ESP32-S3 AdBlocker N16R8",
+  "version": "2.0.0-n16r8",
+  "new_install_prompt_erase": true,
+  "new_install_improv_wait_time": 0,
+  "builds": [
+    {
+      "chipFamily": "ESP32-S3",
+      "parts": [
+        {"path": "firmware/n16r8/full-flash.bin", "offset": 0}
+      ]
+    }
+  ]
+}
