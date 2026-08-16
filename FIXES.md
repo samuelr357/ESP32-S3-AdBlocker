@@ -1,16 +1,16 @@
-# Alterações da versão multi-hardware
+﻿# 多硬體版本修正
 
-- Corrigidas as partições N8R2/N16R8 para o rótulo e subtipo `spiffs`, exigidos pelo Arduino-ESP32 2.x/PlatformIO para montar e gerar imagens LittleFS.
-- Removida a imagem universal limitada aos primeiros 4 MB.
-- Adicionadas builds separadas para ESP32-S3-WROOM-1 N8R2 e N16R8.
-- N8R2 usa 8 MB de flash, 2 MB de PSRAM QSPI e LittleFS de 3,94 MiB.
-- N16R8 usa 16 MB de flash, 8 MB de PSRAM OPI e LittleFS de 11,94 MiB.
-- Mantidos dois slots OTA de 2 MiB em ambas as builds.
-- A Bloom filter agora é alocada preferencialmente na PSRAM.
-- O painel exibe variante, PSRAM livre e uso do LittleFS.
-- Uploads de blocklist verificam falhas de escrita e espaço insuficiente.
-- O gerador de listas ganhou alvos, perfis prontos e validação de capacidade.
-- O instalador web apresenta botões separados e nomeados para N8R2 e N16R8.
-- O script Arch Linux apresenta um seletor interativo de placa.
-- A imagem completa continua usando cabeçalho inicial DIO/80 MHz para evitar o loop `ets_loader.c 78`.
-- `boot_app0.bin` continua sendo gravado em `0xe000` para inicialização OTA correta.
+- 修正 N8R2/N16R8 分割區的標籤與 subtype 設為 `spiffs`，這是 Arduino-ESP32 2.x/PlatformIO 在掛載與生成 LittleFS 映像時所需的設定。
+- 移除僅支援前 4 MB 的通用映像。
+- 新增 ESP32-S3-WROOM-1 N8R2 與 N16R8 的分離建置版本。
+- N8R2 使用 8 MB flash、2 MB QSPI PSRAM，以及 3.94 MiB LittleFS。
+- N16R8 使用 16 MB flash、8 MB OPI PSRAM，以及 11.94 MiB LittleFS。
+- 兩個建置版本都保留兩個 2 MiB 的 OTA slot。
+- Bloom filter 現在優先分配到 PSRAM。
+- 儀表板會顯示變體、可用 PSRAM 以及 LittleFS 使用量。
+- blocklist 上傳會檢查寫入失敗與空間不足問題。
+- 列表生成器新增目標、預設設定檔與容量驗證。
+- 網頁安裝程式為 N8R2 和 N16R8 提供分開命名的按鈕。
+- Arch Linux 腳本新增互動式板型選擇器。
+- 完整映像仍保留 DIO/80 MHz 的啟動標頭，以避免 `ets_loader.c 78` 迴圈。
+- `boot_app0.bin` 仍寫入 `0xe000`，以確保 OTA 正確啟動。
