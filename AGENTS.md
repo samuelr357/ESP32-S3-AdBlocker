@@ -1,6 +1,6 @@
-# Project preferences
+﻿# 專案偏好
 
 ## Git
 
-- **NEVER push to GitHub** (or any remote). Commits stay local unless the user explicitly asks to push.
-- **NEVER add the `Co-Authored-By: Devin` trailer** to commit messages. Write plain commit messages with no co-author line.
+- **永遠不要推送到 GitHub**（或任何遠端）。除非使用者明確要求，否則提交僅保留在本地。
+- **永遠不要在提交訊息中加入 `Co-Authored-By: Devin` 標頭**。請寫純淨的提交訊息，不附帶 co-author 行。
